@@ -9,10 +9,10 @@
     <img src="https://img.shields.io/badge/since-02%2F26%2F2026-2563EB?style=flat-square&logo=github&logoColor=white" alt="Since" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-imdb-ratings/releases/latest">
-    <img src="https://img.shields.io/github/v/release/voc0der/jellyfin-plugin-imdb-ratings?label=stable%20release&style=flat-square&logo=github" alt="Release" />
+    <img src="https://img.shields.io/github/v/release/voc0der/jellyfin-plugin-imdb-ratings?label=&style=flat-square&logo=github" alt="Release" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-imdb-ratings/blob/main/manifest.json">
-    <img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvoc0der%2Fjellyfin-plugin-imdb-ratings%2Fmain%2Fmanifest.json&search=%22targetAbi%22%3A%5Cs*%22(%5Cd%2B%5C.%5Cd%2B)&replace=%241%2B&label=Jellyfin%20version&color=AA5CC3&style=flat-square&logo=jellyfin" alt="Jellyfin Version" />
+    <img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvoc0der%2Fjellyfin-plugin-imdb-ratings%2Fmain%2Fmanifest.json&search=%22targetAbi%22%3A%5Cs*%22(%5Cd%2B%5C.%5Cd%2B)&replace=%241%2B&label=jellyfin&color=AA5CC3&style=flat-square&logo=jellyfin" alt="Jellyfin Version" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-imdb-ratings/tree/main/tests">
     <img src="https://img.shields.io/badge/coverage-95%25-brightgreen?style=flat-square&logo=dotnet" alt="Coverage" />
@@ -24,7 +24,7 @@
     <img src="https://img.shields.io/github/issues/voc0der/jellyfin-plugin-imdb-ratings?color=DAA520&style=flat-square&logo=github" alt="Issues" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/voc0der/jellyfin-plugin-imdb-ratings?color=97CA00&style=flat-square&logo=opensourceinitiative" alt="License" />
+    <img src="https://img.shields.io/github/license/voc0der/jellyfin-plugin-imdb-ratings?label=&color=97CA00&style=flat-square&logo=opensourceinitiative" alt="License" />
   </a>
 </p>
 
