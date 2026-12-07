@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   lint:
-    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-lint.yml@feat/ci-shared-plugin-workflows
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-lint.yml@main
     with:
       guid-files: |
         Plugin.cs

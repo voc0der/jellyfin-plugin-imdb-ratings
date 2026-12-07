@@ -30,7 +30,7 @@ jobs:
   # The Renovate job every plugin in voc0der/jellyfin-plugins shares:
   # https://github.com/voc0der/jellyfin-plugins/blob/main/plugin-ci/README.md
   renovate:
-    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-renovate.yml@feat/ci-shared-plugin-workflows
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-renovate.yml@main
     with:
       app-client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
     secrets:

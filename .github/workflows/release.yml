@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   release:
-    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-release.yml@feat/ci-shared-plugin-workflows
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-release.yml@main
     with:
       guid-files: |
         Plugin.cs

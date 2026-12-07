@@ -20,4 +20,4 @@ permissions:
 
 jobs:
   analyze:
-    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-codeql.yml@feat/ci-shared-plugin-workflows
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-codeql.yml@main
