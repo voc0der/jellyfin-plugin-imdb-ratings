@@ -199,14 +199,6 @@
         "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-imdb-ratings/releases/download/1.0.0.1/IMDb_Ratings_1.0.0.1.zip",
         "checksum": "2ccf540fbccf31b8835f6cdc9eae0ba4",
         "timestamp": "2026-02-26T15:46:27Z"
-      },
-      {
-        "version": "1.0.0.0",
-        "changelog": "Initial release\n- Daily scheduled task with manual trigger\n- IMDb flat file download with 23-hour cache\n- Minimum votes threshold\n- Configurable library types (Movies, TV Series)\n- Web UI configuration page",
-        "targetAbi": "10.11.6.0",
-        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-imdb-ratings/releases/download/1.0.0.0/IMDb_Ratings_1.0.0.0.zip",
-        "checksum": "PLACEHOLDER",
-        "timestamp": "2026-02-26T00:00:00Z"
       }
     ]
   }
