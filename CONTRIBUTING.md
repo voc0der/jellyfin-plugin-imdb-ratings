@@ -51,6 +51,24 @@ The `coverage-N%` badge is maintained by hand from the `line-rate` that `dotnet 
 - Describe what your PR changes and why
 - Merging to `main` does not publish anything by itself. Add the `release` label before merging to cut a new tag and release; unlabelled changes go out with the next labelled merge
 
+## CI
+
+The workflows in `.github/workflows` call the shared plugin workflows in
+[voc0der/jellyfin-plugins](https://github.com/voc0der/jellyfin-plugins/blob/main/plugin-ci/README.md),
+which build, test, scan and release every plugin in the catalogue the same way. This repository
+supplies their inputs, and `build.sh`, which runs the tests, builds the plugin and packages the
+installable archive into `artifacts/`:
+
+```bash
+./build.sh                  # versioned as the project file says
+VERSION=1.0.0.1 ./build.sh  # what a release does
+```
+
+Every pull request's **Build and Release** run keeps a develop build as an artifact, versioned
+`0.0.0.<pull request>` so it can never outrank a release, for trying it on a server before it
+merges. `<JellyfinTargetAbi>` is the Jellyfin ABI the archive and the catalogue declare; revisit
+it whenever the Jellyfin packages move.
+
 ## LLM Disclosure
 
 This project uses LLM-assisted development. Contributions generated with AI assistance are welcome, but please review and test all code before submitting.

@@ -1,6 +1,8 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  extends: ['config:recommended', 'group:allNonMajor'],
+  // Every action is pinned to a full commit SHA, with the version it stands for in a comment,
+  // and Renovate pins any that are added and keeps the digests current.
+  extends: ['config:recommended', 'group:allNonMajor', 'helpers:pinGitHubActionDigests'],
   // Vulnerabilities come from two sources: this repository's Dependabot alerts, and
   // osv.dev, which also carries advisories that never reach GitHub's database. A fix
   // flagged by both still arrives as one PR.
@@ -30,6 +32,12 @@
       // No PR until it's ticked under Pending Approval on the Dependency Dashboard, so the
       // plugin moves to a newer server's API when that's chosen, not when it's released.
       dependencyDashboardApproval: true,
+    },
+    {
+      // The shared workflows in voc0der/jellyfin-plugins are called at main, so a fix there
+      // reaches every plugin on its next run. Pinning them to a digest would freeze them.
+      matchPackageNames: ['voc0der/jellyfin-plugins'],
+      enabled: false,
     },
   ],
 }

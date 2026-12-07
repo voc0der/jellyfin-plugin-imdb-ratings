@@ -1,5 +1,9 @@
 name: CodeQL
 
+# CodeQL over the plugin's C#, its page scripts and these workflows, with the workflow every
+# plugin in voc0der/jellyfin-plugins shares:
+# https://github.com/voc0der/jellyfin-plugins/blob/main/plugin-ci/README.md
+
 on:
   push:
     branches: [ main ]
@@ -9,49 +13,11 @@ on:
   schedule:
     - cron: '20 5 * * 1'
 
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
 jobs:
   analyze:
-    name: Analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: csharp
-            build-mode: manual
-          - language: javascript
-            build-mode: none
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Initialize CodeQL
-      uses: github/codeql-action/init@v4.39.5
-      with:
-        languages: ${{ matrix.language }}
-        build-mode: ${{ matrix.build-mode }}
-        queries: security-and-quality
-
-    - name: Setup .NET
-      if: matrix.language == 'csharp'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 11.0.x
-
-    - name: Restore dependencies
-      if: matrix.language == 'csharp'
-      run: dotnet restore
-
-    - name: Build
-      if: matrix.language == 'csharp'
-      run: dotnet build --configuration Release --no-restore
-
-    - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@v4.39.5
-      with:
-        category: '/language:${{ matrix.language }}'
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-codeql.yml@main
