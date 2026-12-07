@@ -10,7 +10,7 @@ on:
     branches: [main]
   workflow_run:
     # Every workflow that runs on pull requests, since Renovate merges only once all of them
-    # pass. A workflow renamed without updating this list stops triggering a run, silently.
+    # pass. Lint fails if one is missing here, or if a name here matches no workflow.
     workflows:
       - Build and Release
       - CodeQL
@@ -23,28 +23,15 @@ concurrency:
   group: renovate
   cancel-in-progress: false
 
-jobs:
-  renovate:
-    # A pull request from a fork can name its branch renovate/*, so only branches in this
-    # repository count.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      # A GitHub App token rather than GITHUB_TOKEN: pull requests opened with GITHUB_TOKEN
-      # do not trigger workflows, so no checks would run and nothing could auto-merge.
-      - name: Get app token
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+permissions:
+  contents: read
 
-      - name: Renovate
-        uses: renovatebot/github-action@v48.0.1
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-        env:
-          RENOVATE_REPOSITORIES: ${{ github.repository }}
-          RENOVATE_ONBOARDING: 'false'
+jobs:
+  # The Renovate job every plugin in voc0der/jellyfin-plugins shares:
+  # https://github.com/voc0der/jellyfin-plugins/blob/main/plugin-ci/README.md
+  renovate:
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-renovate.yml@feat/ci-shared-plugin-workflows
+    with:
+      app-client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}

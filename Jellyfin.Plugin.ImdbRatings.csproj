@@ -2,6 +2,10 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- The Jellyfin ABI this plugin declares, in meta.json and the catalogue: the oldest
+         server it installs on. build.sh reads it from here, beside the Jellyfin packages it
+         is compiled against, so moving those is when to decide whether this moves too. -->
+    <JellyfinTargetAbi>12.0.0.0</JellyfinTargetAbi>
     <RootNamespace>Jellyfin.Plugin.ImdbRatings</RootNamespace>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>

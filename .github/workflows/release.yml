@@ -1,5 +1,12 @@
 name: Build and Release
 
+# Builds, tests and packages every pull request and push, and releases a merge labelled
+# `release`, with the workflow every plugin in voc0der/jellyfin-plugins shares:
+# https://github.com/voc0der/jellyfin-plugins/blob/main/plugin-ci/README.md
+#
+# Pull requests get a develop build, versioned 0.0.0.<pull request> so it can never outrank
+# a release, kept as the run's artifact for installing by hand.
+
 on:
   push:
     branches: [ main ]
@@ -7,207 +14,25 @@ on:
     branches: [ main ]
 
 permissions:
-  contents: write
+  contents: write  # the release, and the catalogue commit; the build itself is read-only
   pull-requests: read  # the release label is read off the merged pull request
 
+# One release at a time, and every one of them. Two pushes landing together would each
+# derive their version from the same latest tag, so runs queue rather than overlap, and none
+# is cancelled: cancel-in-progress protects only the running run, and the pending slot
+# defaults to queue: single, which cancels the waiting run to make room for a newer one and
+# silently drops the middle merge's release. Lint fails if any of the three changes.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
-  build-and-release:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v7
-      with:
-        fetch-depth: 0  # Fetch all history for changelog generation
-
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 11.0.x
-
-    - name: Restore dependencies
-      run: dotnet restore
-
-    - name: Build
-      run: dotnet build --configuration Release --no-restore
-
-    - name: Upload artifact
-      uses: actions/upload-artifact@v7
-      with:
-        name: Jellyfin.Plugin.ImdbRatings
-        path: bin/Release/net10.0/Jellyfin.Plugin.ImdbRatings.dll
-
-    # Landing on main does not release by itself: only a merged pull request that
-    # carries the `release` label does. Anything else - an unlabelled merge, a
-    # direct push - is built above and stops here, and its changes go out with the
-    # next labelled merge.
-    - name: Check for the release label
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-      id: gate
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        # The pull request whose merge produced this commit. GitHub can take a
-        # moment to associate a fresh merge commit with its pull request, so an
-        # empty answer is retried before it is believed.
-        pr=""
-        for delay in 0 5 10 20; do
-          sleep "$delay"
-          pr=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" \
-            --jq 'map(select(.merge_commit_sha == "${{ github.sha }}")) | first // empty')
-          if [ -n "$pr" ]; then
-            break
-          fi
-        done
-
-        if [ -z "$pr" ]; then
-          echo "No merged pull request produced ${{ github.sha }}; not releasing."
-          echo "release=false" >> "$GITHUB_OUTPUT"
-        elif jq -e 'any(.labels[]; .name == "release")' <<< "$pr" > /dev/null; then
-          echo "#$(jq -r .number <<< "$pr") is labelled release; releasing."
-          echo "release=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "#$(jq -r .number <<< "$pr") is not labelled release; not releasing."
-          echo "release=false" >> "$GITHUB_OUTPUT"
-        fi
-
-    - name: Generate version and changelog
-      if: steps.gate.outputs.release == 'true'
-      id: version
-      run: |
-        # Get the latest tag, or use 1.0.0.0 if none exists
-        LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "1.0.0.0")
-        echo "Latest tag: $LATEST_TAG"
-
-        # Extract version numbers (4-part semantic versioning)
-        TAG_PREFIX=""
-        VERSION_CORE="$LATEST_TAG"
-        if [[ "$VERSION_CORE" == v* ]]; then
-          TAG_PREFIX="v"
-          VERSION_CORE="${VERSION_CORE#v}"
-        fi
-
-        IFS='.' read -ra VERSION_PARTS <<< "$VERSION_CORE"
-        MAJOR=${VERSION_PARTS[0]:-1}
-        MINOR=${VERSION_PARTS[1]:-0}
-        BUILD=${VERSION_PARTS[2]:-0}
-        REVISION=${VERSION_PARTS[3]:-0}
-
-        # Increment revision for each commit
-        REVISION=$((REVISION + 1))
-        NEW_VERSION="${TAG_PREFIX}${MAJOR}.${MINOR}.${BUILD}.${REVISION}"
-
-        echo "New version: $NEW_VERSION"
-        echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
-
-        # Generate changelog from commits since last tag
-        echo "## What's Changed" > CHANGELOG.md
-        echo "" >> CHANGELOG.md
-
-        if [ "$LATEST_TAG" != "1.0.0.0" ] || git rev-parse "$LATEST_TAG" >/dev/null 2>&1; then
-          git log ${LATEST_TAG}..HEAD --pretty=format:"- %s (%h)" --no-merges >> CHANGELOG.md
-        else
-          git log --pretty=format:"- %s (%h)" --no-merges >> CHANGELOG.md
-        fi
-
-        echo "" >> CHANGELOG.md
-        echo "" >> CHANGELOG.md
-        echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/${LATEST_TAG}...${NEW_VERSION}" >> CHANGELOG.md
-
-        cat CHANGELOG.md
-
-    - name: Rebuild with version
-      if: steps.gate.outputs.release == 'true'
-      run: |
-        VERSION=${{ steps.version.outputs.version }}
-        # Strip 'v' prefix for assembly version
-        VERSION_NO_V="${VERSION#v}"
-
-        # Rebuild with correct version embedded in assembly
-        dotnet build --configuration Release --no-restore \
-          -p:AssemblyVersion="${VERSION_NO_V}" \
-          -p:FileVersion="${VERSION_NO_V}" \
-          -p:Version="${VERSION_NO_V}"
-
-    - name: Package plugin
-      if: steps.gate.outputs.release == 'true'
-      run: |
-        VERSION=${{ steps.version.outputs.version }}
-        # Strip 'v' prefix for folder name (Jellyfin expects folder without 'v')
-        VERSION_NO_V="${VERSION#v}"
-        FOLDER_NAME="IMDb_Ratings_${VERSION_NO_V}"
-        ZIP_NAME="IMDb_Ratings_${VERSION}.zip"
-
-        # Create versioned folder structure
-        mkdir -p "release/${FOLDER_NAME}"
-        cp bin/Release/net10.0/Jellyfin.Plugin.ImdbRatings.dll "release/${FOLDER_NAME}/"
-
-        # Create ZIP
-        cd release
-        zip -r "../${ZIP_NAME}" "${FOLDER_NAME}"
-        cd ..
-
-        echo "Created ${ZIP_NAME}"
-        ls -lh "${ZIP_NAME}"
-
-    - name: Update manifest.json
-      if: steps.gate.outputs.release == 'true'
-      run: |
-        VERSION=${{ steps.version.outputs.version }}
-        # Strip 'v' prefix for manifest.json version field (Jellyfin requires semantic version without 'v')
-        MANIFEST_VERSION="${VERSION#v}"
-        ZIP_NAME="IMDb_Ratings_${VERSION}.zip"
-        CHECKSUM=$(md5sum "${ZIP_NAME}" | awk '{print $1}')
-        TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-        REPO="${{ github.repository }}"
-        IMAGE_URL="https://raw.githubusercontent.com/${REPO}/main/icon.png"
-
-        jq --arg version "$MANIFEST_VERSION" \
-           --rawfile changelog CHANGELOG.md \
-           --arg checksum "$CHECKSUM" \
-           --arg timestamp "$TIMESTAMP" \
-           --arg url "https://github.com/${REPO}/releases/download/${VERSION}/${ZIP_NAME}" \
-           --arg imageUrl "$IMAGE_URL" \
-           '.[0].imageUrl = $imageUrl | .[0].versions = [{
-             "version": $version,
-             "changelog": $changelog,
-             "targetAbi": "12.0.0.0",
-             "sourceUrl": $url,
-             "checksum": $checksum,
-             "timestamp": $timestamp
-           }] + .[0].versions' manifest.json > manifest.tmp && mv manifest.tmp manifest.json
-
-    - name: Commit updated manifest
-      if: steps.gate.outputs.release == 'true'
-      run: |
-        git config user.name "voc0der"
-        git config user.email "contact@netspace.in"
-        git add manifest.json
-        if git diff --cached --quiet; then
-          echo "No changes to commit"
-        else
-          git commit -m "Update manifest.json for version ${{ steps.version.outputs.version }} [skip ci]"
-        fi
-        git push
-
-    - name: Create Release
-      if: steps.gate.outputs.release == 'true'
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        VERSION=${{ steps.version.outputs.version }}
-        ZIP_NAME="IMDb_Ratings_${VERSION}.zip"
-
-        gh release create "$VERSION" \
-          --title "Release $VERSION" \
-          --notes-file CHANGELOG.md \
-          "${ZIP_NAME}"
-
-    - name: Rebuild centralized plugin repository
-      if: steps.gate.outputs.release == 'true'
-      env:
-        GH_TOKEN: ${{ secrets.PLUGIN_REPO_TOKEN }}
-      run: |
-        gh api \
-          --method POST \
-          repos/voc0der/jellyfin-plugins/dispatches \
-          -f event_type='plugin-updated'
+  release:
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-release.yml@feat/ci-shared-plugin-workflows
+    with:
+      guid-files: |
+        Plugin.cs
+        Configuration/configPage.html
+    secrets:
+      plugin-repo-token: ${{ secrets.PLUGIN_REPO_TOKEN }}

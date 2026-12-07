@@ -1,35 +1,26 @@
 name: Lint
 
+# The checks every plugin in voc0der/jellyfin-plugins shares: the workflows keep their
+# promises to each other, the plugin GUID is one GUID everywhere and nobody else's, the C#
+# builds, is formatted and passes its tests, and the page scripts parse.
+# https://github.com/voc0der/jellyfin-plugins/blob/main/plugin-ci/README.md
+
 on:
   pull_request:
     branches: [ main ]
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   lint:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 11.0.x
-
-    - name: Restore dependencies
-      run: dotnet restore
-
-    - name: Check whitespace formatting
-      run: |
-        dotnet format whitespace --verify-no-changes --verbosity minimal
-        dotnet format tests/Jellyfin.Plugin.ImdbRatings.Tests/Jellyfin.Plugin.ImdbRatings.Tests.csproj whitespace --verify-no-changes --verbosity minimal
-
-    - name: Check C# style formatting
-      run: |
-        dotnet format style --verify-no-changes --severity warn --verbosity minimal
-        dotnet format tests/Jellyfin.Plugin.ImdbRatings.Tests/Jellyfin.Plugin.ImdbRatings.Tests.csproj style --verify-no-changes --severity warn --verbosity minimal
-
-    - name: Run tests
-      run: dotnet test tests/Jellyfin.Plugin.ImdbRatings.Tests/ --verbosity minimal
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-lint.yml@feat/ci-shared-plugin-workflows
+    with:
+      guid-files: |
+        Plugin.cs
+        Configuration/configPage.html
+      format-projects: tests/Jellyfin.Plugin.ImdbRatings.Tests/Jellyfin.Plugin.ImdbRatings.Tests.csproj
+      test-projects: tests/Jellyfin.Plugin.ImdbRatings.Tests/Jellyfin.Plugin.ImdbRatings.Tests.csproj
+      page-scripts: Configuration/configPage.html

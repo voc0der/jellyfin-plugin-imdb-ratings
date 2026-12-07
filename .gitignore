@@ -39,3 +39,4 @@ bld/
 
 # Keep the README
 !README.md
+artifacts/
