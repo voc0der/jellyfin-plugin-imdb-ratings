@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.ImdbRatings.Providers;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Jellyfin.Plugin.ImdbRatings.Tests;
@@ -257,6 +258,58 @@ public class ImdbRatingsIndexCacheTests
         AssertRating(retried, 9.1f);
         Assert.Equal(3, statCount);
         Assert.Equal(2, loadCount);
+    }
+
+    [Fact]
+    public async Task GetIndexAsync_UnchangedFileAfterRecheckInterval_KeepsIndexWithoutReloading()
+    {
+        using var temp = new TempDirectory();
+        var indexPath = temp.PathFor("title.ratings.idx");
+        await WriteIndexAsync(indexPath, 5.7f);
+
+        var timeProvider = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        int loadCount = 0;
+        var cache = new ImdbRatingsIndexCache(
+            indexPath,
+            NullLogger.Instance,
+            async (path, cancellationToken) =>
+            {
+                Interlocked.Increment(ref loadCount);
+                return await ImdbRatingsIndex.TryLoadAsync(path, cancellationToken);
+            },
+            timeProvider);
+
+        var first = await cache.GetIndexAsync(CancellationToken.None);
+        AssertRating(first, 5.7f);
+
+        // Past the interval the file is statted again, but an unchanged write time keeps the
+        // loaded copy: rereading the whole index every minute of a scan would be wasted work.
+        timeProvider.Advance(TimeSpan.FromSeconds(61));
+        Assert.Same(first, await cache.GetIndexAsync(CancellationToken.None));
+
+        timeProvider.Advance(TimeSpan.FromSeconds(61));
+        Assert.Same(first, await cache.GetIndexAsync(CancellationToken.None));
+        Assert.Equal(1, loadCount);
+    }
+
+    [Fact]
+    public async Task GetIndexAsync_IndexRemovedAfterRecheckInterval_PausesRatings()
+    {
+        using var temp = new TempDirectory();
+        var indexPath = temp.PathFor("title.ratings.idx");
+        await WriteIndexAsync(indexPath);
+
+        var timeProvider = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        var logger = new RecordingLogger<ImdbRatingsIndexCache>();
+        var cache = new ImdbRatingsIndexCache(indexPath, logger, ImdbRatingsIndex.TryLoadAsync, timeProvider);
+        Assert.NotNull(await cache.GetIndexAsync(CancellationToken.None));
+
+        File.Delete(indexPath);
+        timeProvider.Advance(TimeSpan.FromSeconds(61));
+
+        Assert.Null(await cache.GetIndexAsync(CancellationToken.None));
+        Assert.Contains(logger.Messages, m => m.Level == LogLevel.Information
+            && m.Message.Contains("disappeared", StringComparison.Ordinal));
     }
 
     [Fact]

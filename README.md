@@ -15,7 +15,7 @@
     <img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvoc0der%2Fjellyfin-plugin-imdb-ratings%2Fmain%2Fmanifest.json&search=%22targetAbi%22%3A%5Cs*%22(%5Cd%2B%5C.%5Cd%2B)&replace=%241%2B&label=jellyfin&color=AA5CC3&style=flat-square&logo=jellyfin" alt="Jellyfin Version" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-imdb-ratings/tree/main/tests">
-    <img src="https://img.shields.io/badge/coverage-95%25-brightgreen?style=flat-square&logo=dotnet" alt="Coverage" />
+    <img src="https://img.shields.io/badge/coverage-96%25-brightgreen?style=flat-square&logo=dotnet" alt="Coverage" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-imdb-ratings/actions/workflows/codeql.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/voc0der/jellyfin-plugin-imdb-ratings/codeql.yml?branch=main&label=codeql&style=flat-square&logo=githubactions" alt="CodeQL" />
