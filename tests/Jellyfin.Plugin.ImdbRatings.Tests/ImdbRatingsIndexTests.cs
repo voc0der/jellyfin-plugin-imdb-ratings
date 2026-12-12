@@ -189,6 +189,30 @@ public class ImdbRatingsIndexTests
     }
 
     [Fact]
+    public async Task WriteAsync_PublishFails_RethrowsAndLeavesNoTempFile()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            // A directory where the index belongs makes the final move fail after the temp file
+            // is fully written, which is the point a disk or permission problem would surface.
+            var indexPath = Path.Combine(directory, "title.ratings.idx");
+            Directory.CreateDirectory(indexPath);
+
+            var error = await Record.ExceptionAsync(
+                () => CreateIndex((1u, 5.0f, 10)).WriteAsync(indexPath, CancellationToken.None));
+
+            Assert.True(error is IOException or UnauthorizedAccessException, $"Unexpected {error?.GetType()}");
+            Assert.False(File.Exists(indexPath + ".tmp"));
+            Assert.True(Directory.Exists(indexPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task WriteAsync_ReplacesExistingIndexWhileProductionLoaderHoldsOldFileOpen()
     {
         var directory = CreateTempDirectory();
