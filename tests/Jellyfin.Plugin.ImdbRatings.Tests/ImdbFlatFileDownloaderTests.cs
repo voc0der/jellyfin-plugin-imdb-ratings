@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net;
 using Jellyfin.Plugin.ImdbRatings.Providers;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Jellyfin.Plugin.ImdbRatings.Tests;
@@ -11,6 +12,33 @@ namespace Jellyfin.Plugin.ImdbRatings.Tests;
 /// </summary>
 public class ImdbFlatFileDownloaderTests
 {
+    // Invalidation runs when the provider is switched off. A cache file that cannot be removed
+    // must leave the switch working and say why, not fail it.
+    [Fact]
+    public void InvalidateCache_AFileThatCannotBeDeletedIsReportedNotThrown()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "Needs a directory this user cannot delete from.");
+        using var temp = new TempDirectory();
+        var logger = new RecordingLogger<ImdbFlatFileDownloader>();
+        var downloader = new ImdbFlatFileDownloader(new StubHttpClientFactory(new HttpClientHandler()), logger, temp.Path);
+        var cacheDirectory = Path.GetDirectoryName(downloader.CachePath)!;
+        Directory.CreateDirectory(cacheDirectory);
+        File.WriteAllText(downloader.CachePath, "tconst\taverageRating\tnumVotes\n");
+        File.SetUnixFileMode(cacheDirectory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            Assert.False(downloader.InvalidateCache());
+
+            Assert.True(File.Exists(downloader.CachePath));
+            Assert.Contains(logger.Messages, m => m.Level == LogLevel.Warning
+                && m.Message.Contains("Failed to delete cache file", StringComparison.Ordinal));
+        }
+        finally
+        {
+            File.SetUnixFileMode(cacheDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
     // Mirrors ImdbFlatFileDownloader.MaxDecompressedSize.
     private const long MaxDecompressedSize = 100 * 1024 * 1024;
 

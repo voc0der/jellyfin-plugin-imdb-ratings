@@ -312,6 +312,120 @@ public class ImdbRatingsIndexCacheTests
             && m.Message.Contains("disappeared", StringComparison.Ordinal));
     }
 
+    // The next four cover an Invalidate() landing while a lookup is part-way through, which a
+    // finished refresh task does. Whatever the lookup concluded belongs to the generation that
+    // was just discarded, so it must not be recorded: the lookup starts again instead.
+    [Fact]
+    public async Task GetIndexAsync_InvalidatedWhileFindingNoFile_LooksAgain()
+    {
+        ImdbRatingsIndexCache? cache = null;
+        int statCount = 0;
+        cache = new ImdbRatingsIndexCache(
+            "/nonexistent/title.ratings.idx",
+            NullLogger.Instance,
+            (_, _) => throw new InvalidOperationException("nothing to load"),
+            getWriteTimeUtc: _ =>
+            {
+                if (Interlocked.Increment(ref statCount) == 1)
+                {
+                    cache!.Invalidate();
+                }
+
+                throw new FileNotFoundException();
+            });
+
+        Assert.Null(await cache.GetIndexAsync(CancellationToken.None));
+        Assert.Equal(2, statCount);
+    }
+
+    [Fact]
+    public async Task GetIndexAsync_InvalidatedWhileConfirmingAnUnchangedFile_Reloads()
+    {
+        using var temp = new TempDirectory();
+        var indexPath = temp.PathFor("title.ratings.idx");
+        await WriteIndexAsync(indexPath, 5.7f);
+        var writeTime = File.GetLastWriteTimeUtc(indexPath);
+
+        var timeProvider = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        ImdbRatingsIndexCache? cache = null;
+        int statCount = 0;
+        int loadCount = 0;
+        cache = new ImdbRatingsIndexCache(
+            indexPath,
+            NullLogger.Instance,
+            async (path, cancellationToken) =>
+            {
+                Interlocked.Increment(ref loadCount);
+                return await ImdbRatingsIndex.TryLoadAsync(path, cancellationToken);
+            },
+            timeProvider,
+            _ =>
+            {
+                if (Interlocked.Increment(ref statCount) == 2)
+                {
+                    cache!.Invalidate();
+                }
+
+                return writeTime;
+            });
+
+        AssertRating(await cache.GetIndexAsync(CancellationToken.None), 5.7f);
+        timeProvider.Advance(TimeSpan.FromSeconds(61));
+        AssertRating(await cache.GetIndexAsync(CancellationToken.None), 5.7f);
+
+        Assert.Equal(2, loadCount);
+    }
+
+    [Fact]
+    public async Task GetIndexAsync_InvalidatedWhileReadingAnUnreadableFile_ReadsAgain()
+    {
+        ImdbRatingsIndexCache? cache = null;
+        int loadCount = 0;
+        cache = new ImdbRatingsIndexCache(
+            "/data/title.ratings.idx",
+            NullLogger.Instance,
+            (_, _) =>
+            {
+                if (Interlocked.Increment(ref loadCount) == 1)
+                {
+                    cache!.Invalidate();
+                }
+
+                return Task.FromResult<ImdbRatingsIndex?>(null);
+            },
+            getWriteTimeUtc: _ => new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        Assert.Null(await cache.GetIndexAsync(CancellationToken.None));
+        Assert.Equal(2, loadCount);
+    }
+
+    [Fact]
+    public async Task GetIndexAsync_InvalidatedDuringATransientFailure_RetriesInsteadOfThrottling()
+    {
+        using var temp = new TempDirectory();
+        var indexPath = temp.PathFor("title.ratings.idx");
+        await WriteIndexAsync(indexPath, 9.1f);
+
+        ImdbRatingsIndexCache? cache = null;
+        int loadCount = 0;
+        cache = new ImdbRatingsIndexCache(
+            indexPath,
+            NullLogger.Instance,
+            async (path, cancellationToken) =>
+            {
+                if (Interlocked.Increment(ref loadCount) == 1)
+                {
+                    cache!.Invalidate();
+                    throw new IOException("Simulated transient read failure.");
+                }
+
+                return await ImdbRatingsIndex.TryLoadAsync(path, cancellationToken);
+            });
+
+        AssertRating(await cache.GetIndexAsync(CancellationToken.None), 9.1f);
+        Assert.Equal(2, loadCount);
+    }
+
     [Fact]
     public void GetShared_SamePath_ReturnsOneInstance()
     {

@@ -188,6 +188,15 @@ public class ImdbRatingsIndexTests
         }
     }
 
+    // Each row is spread across the three arrays, so arrays of different lengths would pair a
+    // title with another title's rating.
+    [Fact]
+    public void CreateSorted_RefusesArraysOfDifferentLengths()
+    {
+        Assert.Throws<ArgumentException>(() => ImdbRatingsIndex.CreateSorted([1u, 2u], [80], [100u, 200u]));
+        Assert.Throws<ArgumentException>(() => ImdbRatingsIndex.CreateSorted([1u], [80], [100u, 200u]));
+    }
+
     [Fact]
     public async Task WriteAsync_PublishFails_RethrowsAndLeavesNoTempFile()
     {
