@@ -135,6 +135,37 @@ public class RefreshImdbRatingsTaskExecutionTests(RatingsDataset dataset) : ICla
         Assert.Equal("No eligible library items to update.", ReadRun(scope).Summary);
     }
 
+    // Switching the provider off must finish the run even when the old index cannot be removed.
+    [Fact]
+    public async Task ExecuteAsync_ProviderOff_AnIndexThatCannotBeRemovedIsLoggedAndTheRunCompletes()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "Needs a directory this user cannot delete from.");
+        using var scope = new PluginTestScope();
+        scope.Configuration.IncludeMovies = false;
+        scope.Configuration.IncludeSeries = false;
+        scope.Configuration.EnableMetadataProvider = false;
+        await ImdbRatingsIndex.CreateSorted([1], [80], [100]).WriteAsync(scope.IndexPath, CancellationToken.None);
+        var cache = ImdbRatingsIndexCache.GetShared(scope.IndexPath, NullLogger.Instance);
+        Assert.NotNull(await cache.GetIndexAsync(CancellationToken.None));
+        var indexDirectory = Path.GetDirectoryName(scope.IndexPath)!;
+        var logger = new RecordingLogger<RefreshImdbRatingsTask>();
+        using var http = new RatingsHttpClientFactory();
+        File.SetUnixFileMode(indexDirectory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            await CreateTask(scope, new RecordingLibrary([]), http, logger).ExecuteAsync(new RecordingProgress(), CancellationToken.None);
+        }
+        finally
+        {
+            File.SetUnixFileMode(indexDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        Assert.True(File.Exists(scope.IndexPath));
+        Assert.Equal("Completed", ReadRun(scope).Status);
+        Assert.Contains(logger.Messages, m => m.Level == LogLevel.Warning
+            && m.Message.Contains("Failed to remove IMDb ratings index", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

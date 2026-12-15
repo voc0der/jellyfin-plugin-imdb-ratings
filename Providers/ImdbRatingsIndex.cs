@@ -411,11 +411,7 @@ public sealed class ImdbRatingsIndex
                 File.Delete(path);
             }
         }
-        catch (IOException)
-        {
-            // Best effort cleanup of the temp file.
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best effort cleanup of the temp file.
         }

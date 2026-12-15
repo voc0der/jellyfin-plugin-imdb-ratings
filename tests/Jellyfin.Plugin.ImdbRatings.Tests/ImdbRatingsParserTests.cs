@@ -73,6 +73,60 @@ public class ImdbRatingsParserTests
         Assert.Contains("truncated", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Library items carry whatever an IMDb provider ID was set to. Anything that is not "tt"
+    // and digits, or does not fit the numeric key, can match no row and must not fail the scan.
+    [Fact]
+    public async Task ParseFilteredAsync_IgnoresLibraryIdsThatAreNotTitleIds_AndAFinalLoneCarriageReturn()
+    {
+        const int rowCount = 500_000;
+        using var temp = new TempDirectory();
+        string path = temp.PathFor("ratings.tsv");
+        await using (var writer = new StreamWriter(path))
+        {
+            writer.NewLine = "\n";
+            await writer.WriteLineAsync("tconst\taverageRating\tnumVotes");
+            await writer.WriteLineAsync("tt12x34\t5.0\t10");
+            for (int i = 1; i < rowCount; i++)
+            {
+                await writer.WriteLineAsync(BuildRow(i));
+            }
+
+            await writer.WriteAsync(BuildRow(rowCount) + "\r");
+        }
+
+        var includeIds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            FormatImdbId(1),
+            FormatImdbId(rowCount),
+            "nm0000001",
+            "tt12a",
+            "tt",
+            string.Empty,
+            "tt99999999999999999999999"
+        };
+
+        var parser = new ImdbRatingsParser(NullLogger<ImdbRatingsParser>.Instance);
+        var ratings = await parser.ParseFilteredAsync(path, includeIds, CancellationToken.None);
+
+        Assert.Equal(2, ratings.Count);
+        AssertRatingRow(ratings, 1);
+        AssertRatingRow(ratings, rowCount);
+    }
+
+    [Fact]
+    public async Task ParseFilteredAsync_AnEmptyFileIsNamedInTheError()
+    {
+        using var temp = new TempDirectory();
+        string path = temp.PathFor("ratings.tsv");
+        await File.WriteAllBytesAsync(path, [], TestContext.Current.CancellationToken);
+
+        var parser = new ImdbRatingsParser(NullLogger<ImdbRatingsParser>.Instance);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            parser.ParseFilteredAsync(path, new HashSet<string>(StringComparer.Ordinal) { "tt0000001" }, CancellationToken.None));
+
+        Assert.Contains("(empty file)", error.Message, StringComparison.Ordinal);
+    }
+
     private static async Task WriteRatingsFileAsync(string path, int rowCount, bool useCrLf, bool omitFinalNewline)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
