@@ -143,22 +143,7 @@ public class ImdbFlatFileDownloader
             File.Delete(path);
             return true;
         }
-        catch (IOException ex)
-        {
-            _logger.LogWarning(ex, "Failed to delete cache file {Path}", path);
-            return false;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _logger.LogWarning(ex, "Failed to delete cache file {Path}", path);
-            return false;
-        }
-        catch (ArgumentException ex)
-        {
-            _logger.LogWarning(ex, "Failed to delete cache file {Path}", path);
-            return false;
-        }
-        catch (NotSupportedException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             _logger.LogWarning(ex, "Failed to delete cache file {Path}", path);
             return false;
