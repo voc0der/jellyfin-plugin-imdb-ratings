@@ -28,7 +28,7 @@ dotnet format style --verify-no-changes --severity warn
 
 The `coverage-N%` badge is maintained by hand from the `line-rate` that `dotnet test --collect:"XPlat Code Coverage"` writes to its Cobertura report, rounded to a whole percent.
 
-Lint fails when that line coverage, from a Release run, is below **98.5%** (`coverage-minimum` in `.github/workflows/lint.yml`). It is not rounded, so 98.49% fails.
+Lint fails when that line coverage, from a Release run, is below **99.5%** (`coverage-minimum` in `.github/workflows/lint.yml`). It is not rounded, so 99.49% fails.
 
 ## Reporting Issues
 

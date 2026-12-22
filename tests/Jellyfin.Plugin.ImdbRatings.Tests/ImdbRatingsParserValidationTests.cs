@@ -90,6 +90,21 @@ public class ImdbRatingsParserValidationTests
     }
 
     [Fact]
+    public async Task ParseAsync_BlankFirstLine_ReportsMissingHeader()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.PathFor("title.ratings.tsv");
+        await File.WriteAllTextAsync(path, "\ntconst\taverageRating\tnumVotes\n", TestContext.Current.CancellationToken);
+
+        var parser = new ImdbRatingsParser(NullLogger<ImdbRatingsParser>.Instance);
+
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(
+            () => parser.ParseAsync(path, CancellationToken.None));
+
+        Assert.Contains("missing header: \"(empty file)\"", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ParseAsync_RowLongerThanTheReadBuffer_IsStillParsed()
     {
         // The scanner grows its buffer when a single line does not fit in the 128 KB read buffer. Real IMDb

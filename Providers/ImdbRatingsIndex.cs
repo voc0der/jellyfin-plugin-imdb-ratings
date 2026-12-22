@@ -283,48 +283,53 @@ public sealed class ImdbRatingsIndex
                 await afterOpen(cancellationToken).ConfigureAwait(false);
             }
 
-            // Validate the header before allocating anything sized by the file, so a corrupt or bloated
-            // index is rejected rather than turned into a multi-hundred-megabyte allocation.
-            if (stream.Length < HeaderSize || stream.Length > GetPayloadSizeUnchecked(MaxCount))
-            {
-                return null;
-            }
-
-            var header = new byte[HeaderSize];
-            if (!await TryReadExactlyAsync(stream, header, cancellationToken).ConfigureAwait(false)
-                || !header.AsSpan(0, MagicBytes.Length).SequenceEqual(MagicBytes)
-                || BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8, 4)) != FormatVersion)
-            {
-                return null;
-            }
-
-            var count = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(12, 4));
-            if (count > MaxCount || stream.Length != GetPayloadSizeUnchecked((long)count))
-            {
-                return null;
-            }
-
-            var ids = new uint[count];
-            var ratings = new byte[count];
-            var votes = new uint[count];
-
-            byte[] transferBuffer = ArrayPool<byte>.Shared.Rent(TransferBufferSize);
-            try
-            {
-                if (!await TryReadArrayAsync(stream, ids, transferBuffer, cancellationToken).ConfigureAwait(false)
-                    || !await TryReadExactlyAsync(stream, ratings, cancellationToken).ConfigureAwait(false)
-                    || !await TryReadArrayAsync(stream, votes, transferBuffer, cancellationToken).ConfigureAwait(false))
-                {
-                    return null;
-                }
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(transferBuffer);
-            }
-
-            return new ImdbRatingsIndex(ids, ratings, votes);
+            return await TryReadAsync(stream, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    internal static async Task<ImdbRatingsIndex?> TryReadAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        // Validate the header before allocating anything sized by the file, so a corrupt or bloated
+        // index is rejected rather than turned into a multi-hundred-megabyte allocation.
+        if (stream.Length < HeaderSize || stream.Length > GetPayloadSizeUnchecked(MaxCount))
+        {
+            return null;
+        }
+
+        var header = new byte[HeaderSize];
+        if (!await TryReadExactlyAsync(stream, header, cancellationToken).ConfigureAwait(false)
+            || !header.AsSpan(0, MagicBytes.Length).SequenceEqual(MagicBytes)
+            || BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8, 4)) != FormatVersion)
+        {
+            return null;
+        }
+
+        var count = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(12, 4));
+        if (count > MaxCount || stream.Length != GetPayloadSizeUnchecked((long)count))
+        {
+            return null;
+        }
+
+        var ids = new uint[count];
+        var ratings = new byte[count];
+        var votes = new uint[count];
+
+        byte[] transferBuffer = ArrayPool<byte>.Shared.Rent(TransferBufferSize);
+        try
+        {
+            if (!await TryReadArrayAsync(stream, ids, transferBuffer, cancellationToken).ConfigureAwait(false)
+                || !await TryReadExactlyAsync(stream, ratings, cancellationToken).ConfigureAwait(false)
+                || !await TryReadArrayAsync(stream, votes, transferBuffer, cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(transferBuffer);
+        }
+
+        return new ImdbRatingsIndex(ids, ratings, votes);
     }
 
     private static async Task WriteArrayAsync(

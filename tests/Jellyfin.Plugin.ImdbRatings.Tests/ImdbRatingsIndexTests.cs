@@ -221,6 +221,38 @@ public class ImdbRatingsIndexTests
         }
     }
 
+    // The write failure is the one worth reporting, not the cleanup that failed after it.
+    [Fact]
+    public async Task WriteAsync_TempFileCannotBeRemoved_StillReportsTheWriteFailure()
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+        {
+            Assert.Skip("Needs a directory this user cannot write to.");
+            return;
+        }
+
+        var directory = CreateTempDirectory();
+        try
+        {
+            // The temp file is already there, so it can be written but neither moved nor deleted.
+            var indexPath = Path.Combine(directory, "title.ratings.idx");
+            await File.WriteAllTextAsync(indexPath + ".tmp", "left by an earlier run", TestContext.Current.CancellationToken);
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+            var error = await Record.ExceptionAsync(
+                () => CreateIndex((1u, 5.0f, 10)).WriteAsync(indexPath, CancellationToken.None));
+
+            Assert.True(error is IOException or UnauthorizedAccessException, $"Unexpected {error?.GetType()}");
+            Assert.True(File.Exists(indexPath + ".tmp"));
+            Assert.False(File.Exists(indexPath));
+        }
+        finally
+        {
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task WriteAsync_ReplacesExistingIndexWhileProductionLoaderHoldsOldFileOpen()
     {
@@ -303,6 +335,48 @@ public class ImdbRatingsIndexTests
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    // A file cut short after its length was checked reads as no index rather than as an error:
+    // once in the header, once in each of the three arrays.
+    [Theory]
+    [InlineData(10)]
+    [InlineData(18)]
+    [InlineData(25)]
+    [InlineData(30)]
+    public async Task TryReadAsync_StreamEndsEarly_ReturnsNull(int bytesDelivered)
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var indexPath = Path.Combine(directory, "title.ratings.idx");
+            await CreateIndex((1u, 5.0f, 10), (2u, 6.0f, 20)).WriteAsync(indexPath, CancellationToken.None);
+            var bytes = await File.ReadAllBytesAsync(indexPath, TestContext.Current.CancellationToken);
+
+            using var whole = new ShrinkingStream(bytes, bytes.Length);
+            using var cut = new ShrinkingStream(bytes, bytesDelivered);
+
+            Assert.NotNull(await ImdbRatingsIndex.TryReadAsync(whole, CancellationToken.None));
+            Assert.Null(await ImdbRatingsIndex.TryReadAsync(cut, CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    // Reports the length it had when it was opened, but ends where the file was cut.
+    private sealed class ShrinkingStream(byte[] bytes, int delivered) : MemoryStream(bytes[..delivered])
+    {
+        public override long Length => bytes.Length;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var count = Math.Min(buffer.Length, delivered - (int)Position);
+            bytes.AsMemory((int)Position, count).CopyTo(buffer);
+            Position += count;
+            return ValueTask.FromResult(count);
         }
     }
 

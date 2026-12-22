@@ -23,5 +23,5 @@ jobs:
         Configuration/configPage.html
       format-projects: tests/Jellyfin.Plugin.ImdbRatings.Tests/Jellyfin.Plugin.ImdbRatings.Tests.csproj
       test-projects: tests/Jellyfin.Plugin.ImdbRatings.Tests/Jellyfin.Plugin.ImdbRatings.Tests.csproj
-      coverage-minimum: 98.5
+      coverage-minimum: 99.5
       page-scripts: Configuration/configPage.html
