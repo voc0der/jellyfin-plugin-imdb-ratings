@@ -362,6 +362,26 @@ public class RefreshImdbRatingsTaskExecutionTests(RatingsDataset dataset) : ICla
         Assert.Equal("Completed", ReadRun(scope).Status);
     }
 
+    // The index build downloads the ratings itself when the library has nothing to refresh, so
+    // the setting can change between the task's first check and the finished build.
+    [Fact]
+    public async Task ExecuteAsync_ProviderDisabledDuringIndexBuild_RemovesTheOldIndexAndPublishesNoNewOne()
+    {
+        using var scope = new PluginTestScope();
+        await ImdbRatingsIndex.CreateSorted([1], [40], [100]).WriteAsync(scope.IndexPath, CancellationToken.None);
+        using var http = new RatingsHttpClientFactory(_ =>
+        {
+            scope.Configuration.EnableMetadataProvider = false;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dataset.Compressed) };
+        });
+
+        await CreateTask(scope, new RecordingLibrary([]), http).ExecuteAsync(new RecordingProgress(), CancellationToken.None);
+
+        Assert.Equal(1, http.Calls);
+        Assert.False(File.Exists(scope.IndexPath));
+        Assert.Equal("Completed", ReadRun(scope).Status);
+    }
+
     private static RefreshImdbRatingsTask CreateTask(
         PluginTestScope scope, RecordingLibrary library, IHttpClientFactory http, ILogger<RefreshImdbRatingsTask>? logger = null)
     {
