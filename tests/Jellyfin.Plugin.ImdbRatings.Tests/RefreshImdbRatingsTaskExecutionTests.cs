@@ -382,6 +382,36 @@ public class RefreshImdbRatingsTaskExecutionTests(RatingsDataset dataset) : ICla
         Assert.Equal("Completed", ReadRun(scope).Status);
     }
 
+    // Turning the setting off deletes the index, but a write still in progress then puts a new
+    // one in its place, which the task has to take away again.
+    [Fact]
+    public async Task ExecuteAsync_ProviderDisabledWhileTheIndexIsWritten_RemovesWhatWasWritten()
+    {
+        using var scope = new PluginTestScope();
+        using var http = new RatingsHttpClientFactory(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dataset.Compressed) });
+        var library = new RecordingLibrary([]).Service;
+        BaseItem.LibraryManager = library;
+        var written = false;
+        var task = new RefreshImdbRatingsTask(
+            library,
+            http,
+            NullLogger<RefreshImdbRatingsTask>.Instance,
+            NullLoggerFactory.Instance,
+            scope.Paths,
+            async (index, path, cancellationToken) =>
+            {
+                scope.Configuration.EnableMetadataProvider = false;
+                await index.WriteAsync(path, cancellationToken);
+                written = File.Exists(path);
+            });
+
+        await task.ExecuteAsync(new RecordingProgress(), CancellationToken.None);
+
+        Assert.True(written);
+        Assert.False(File.Exists(scope.IndexPath));
+        Assert.Equal("Completed", ReadRun(scope).Status);
+    }
+
     private static RefreshImdbRatingsTask CreateTask(
         PluginTestScope scope, RecordingLibrary library, IHttpClientFactory http, ILogger<RefreshImdbRatingsTask>? logger = null)
     {

@@ -24,6 +24,7 @@ public class RefreshImdbRatingsTask : IScheduledTask
     private readonly ILogger<RefreshImdbRatingsTask> _logger;
     private readonly ILoggerFactory _loggerFactory;
     private readonly string _dataPath;
+    private readonly Func<ImdbRatingsIndex, string, CancellationToken, Task> _writeIndex;
 
     public RefreshImdbRatingsTask(
         ILibraryManager libraryManager,
@@ -31,12 +32,30 @@ public class RefreshImdbRatingsTask : IScheduledTask
         ILogger<RefreshImdbRatingsTask> logger,
         ILoggerFactory loggerFactory,
         MediaBrowser.Common.Configuration.IApplicationPaths applicationPaths)
+        : this(
+            libraryManager,
+            httpClientFactory,
+            logger,
+            loggerFactory,
+            applicationPaths,
+            static (index, path, cancellationToken) => index.WriteAsync(path, cancellationToken))
+    {
+    }
+
+    internal RefreshImdbRatingsTask(
+        ILibraryManager libraryManager,
+        IHttpClientFactory httpClientFactory,
+        ILogger<RefreshImdbRatingsTask> logger,
+        ILoggerFactory loggerFactory,
+        MediaBrowser.Common.Configuration.IApplicationPaths applicationPaths,
+        Func<ImdbRatingsIndex, string, CancellationToken, Task> writeIndex)
     {
         _libraryManager = libraryManager;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
         _loggerFactory = loggerFactory;
         _dataPath = applicationPaths.DataPath;
+        _writeIndex = writeIndex;
     }
 
     public string Name => "Refresh IMDb Ratings";
@@ -493,7 +512,7 @@ public class RefreshImdbRatingsTask : IScheduledTask
                 return;
             }
 
-            await index.WriteAsync(indexPath, cancellationToken).ConfigureAwait(false);
+            await _writeIndex(index, indexPath, cancellationToken).ConfigureAwait(false);
 
             // If disable raced the asynchronous write, the configuration callback deleted the old destination
             // before File.Move published this one. Delete the newly published file as the later operation.
